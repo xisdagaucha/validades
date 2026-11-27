@@ -834,6 +834,7 @@ body.selmode .item .acts{display:none}
         <div class="field"><label for="lvT">Texto principal (letra grande)</label><input type="text" id="lvT" maxlength="60" required></div>
         <div class="field"><label for="lvL2">Linha 2 (opcional)</label><input type="text" id="lvL2" maxlength="60"></div>
         <div class="field"><label for="lvL3">Linha 3 (opcional)</label><input type="text" id="lvL3" maxlength="60"></div>
+        <div class="field" id="lvCodF" hidden><label for="lvCod">Código do crachá (opcional): passe o crachá no leitor ou digite, ex.: XG983897</label><input type="text" id="lvCod" maxlength="40" autocomplete="off" spellcheck="false"></div>
         <div class="field"><span class="lbl">Imprimir na loja</span><div class="chips" id="lvLoja"></div></div>
         <div class="field"><span class="lbl">Logo</span><div class="chips" id="lvMarca"></div></div>
         <div class="row" style="gap:18px">
@@ -1699,6 +1700,9 @@ async function desenharLivre(d){
     g.drawImage(lc,Math.round((W-fit.w)/2),top); top+=fit.h+Math.round(10*s);
     g.fillRect(M,top,larg,Math.max(2,Math.round(3*s))); top+=Math.round(12*s); }
   if(d.data){ const px=Math.round(24*s), t=new Date().toLocaleDateString("pt-BR"); centro(t,bot-px,px); bot-=px+Math.round(8*s); }
+  if(d.cod&&window.JsBarcode){ try{ const bh=Math.round(Math.min(H*0.22,150*s)), fs=Math.max(14,Math.round(22*s)); let bc=null;
+    for(let mw=4;mw>=1;mw--){ const c=document.createElement("canvas"); JsBarcode(c,d.cod,{format:"CODE128",displayValue:true,fontSize:fs,font:"Arial",textMargin:2,height:bh,margin:0,width:mw,background:"#ffffff",lineColor:"#000000"}); bc=c; if(c.width<=larg) break; }
+    const sc=Math.min(1,larg/bc.width), dw=Math.round(bc.width*sc), dh=Math.round(bc.height*sc); g.imageSmoothingEnabled=false; g.drawImage(bc,Math.round((W-dw)/2),bot-dh,dw,dh); g.imageSmoothingEnabled=true; bot-=dh+Math.round(10*s); }catch(e){} }
   // linhas menores (2 e 3): cada uma numa linha, diminuindo se não couber
   const subs=[d.l2,d.l3].map(x=>String(x||"").trim()).filter(Boolean).map(t=>{ let px=Math.round(40*s); while(px>12&&largura(t,px)>larg) px--; return {t,px} });
   const subsH=subs.reduce((a,x)=>a+x.px*1.15,0);
@@ -1722,12 +1726,12 @@ function prepLivre(){
   const cur=$("#lvFunc").value;
   $("#lvFunc").innerHTML=`<option value="">Escolha…</option>`+[...funcionarios].sort((a,b)=>a.nome.localeCompare(b.nome)).map(f=>`<option value="${esc(f.id)}"${f.id===cur?" selected":""}>${esc(f.nome)}</option>`).join("");
   document.querySelectorAll("#lvMod .chip").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===lvMod));
-  $("#lvFuncF").hidden=lvMod!=="func"; const ph=LV_PH[lvMod]; $("#lvT").placeholder=ph[0]; $("#lvL2").placeholder=ph[1]; $("#lvL3").placeholder=ph[2];
+  $("#lvFuncF").hidden=lvMod!=="func"; $("#lvCodF").hidden=lvMod!=="func"; const ph=LV_PH[lvMod]; $("#lvT").placeholder=ph[0]; $("#lvL2").placeholder=ph[1]; $("#lvL3").placeholder=ph[2];
   renderLvMarca(); previaLivre();
 }
 function renderLvMarca(){ const ms=lvLoja?marcasDaLoja(lvLoja):[]; if(lvMarca===undefined||(lvMarca&&!ms.includes(lvMarca))) lvMarca=ms[0]||"";
   $("#lvMarca").innerHTML=ms.map(id=>`<button type="button" class="chip" data-mc="${esc(id)}" aria-pressed="${id===lvMarca}">${esc(marcaDe(id).nome||id)}</button>`).join("")+`<button type="button" class="chip" data-mc="" aria-pressed="${!lvMarca}">Sem logo</button>`; }
-function dadosLivre(){ return {t:$("#lvT").value,l2:$("#lvL2").value,l3:$("#lvL3").value,marca:lvMarca||null,borda:$("#lvBorda").checked,data:$("#lvData").checked,unidade:lvLoja} }
+function dadosLivre(){ return {cod:lvMod==="func"?$("#lvCod").value.trim():"",t:$("#lvT").value,l2:$("#lvL2").value,l3:$("#lvL3").value,marca:lvMarca||null,borda:$("#lvBorda").checked,data:$("#lvData").checked,unidade:lvLoja} }
 function previaLivre(){ clearTimeout(lvTimer); lvTimer=setTimeout(async()=>{ const {cv,W,H}=await desenharLivre(dadosLivre()); const c=$("#lvCanvas"); c.width=W; c.height=H; c.getContext("2d").drawImage(cv,0,0) },120) }
 async function imprimirLivre(d,n){
   const un=d.unidade, nome=String(d.t).trim(), {cv}=await desenharLivre(d), im=impDe(un);
@@ -1748,8 +1752,8 @@ $("#lvLoja").addEventListener("click",e=>{ const b=e.target.closest("[data-u]");
   document.querySelectorAll("#lvLoja .chip").forEach(c=>c.setAttribute("aria-pressed",c.dataset.u===lvLoja)); lvMarca=undefined; renderLvMarca(); previaLivre(); });
 $("#lvMarca").addEventListener("click",e=>{ const b=e.target.closest("[data-mc]"); if(!b) return; lvMarca=b.dataset.mc; renderLvMarca(); previaLivre(); });
 $("#lvFunc").onchange=()=>{ const f=funcionarios.find(x=>x.id===$("#lvFunc").value); if(!f) return; $("#lvT").value=f.nome||""; $("#lvL2").value=f.funcao||""; $("#lvL3").value=""; previaLivre(); };
-["#lvT","#lvL2","#lvL3","#lvBorda","#lvData"].forEach(k=>$(k).addEventListener("input",previaLivre));
-$("#bLvLimpar").onclick=()=>{ $("#lvT").value=$("#lvL2").value=$("#lvL3").value=""; $("#lvFunc").value=""; previaLivre(); $("#lvT").focus(); };
+["#lvT","#lvL2","#lvL3","#lvCod","#lvBorda","#lvData"].forEach(k=>$(k).addEventListener("input",previaLivre));
+$("#bLvLimpar").onclick=()=>{ $("#lvT").value=$("#lvL2").value=$("#lvL3").value=$("#lvCod").value=""; $("#lvFunc").value=""; previaLivre(); $("#lvT").focus(); };
 $("#fLivre").addEventListener("submit",async e=>{ e.preventDefault(); const d=dadosLivre(); if(!String(d.t).trim()){toast("Escreva o texto da etiqueta");$("#lvT").focus();return}
   if(!d.unidade){toast("Escolha a loja");return} const n=Math.min(50,Math.max(1,parseInt($("#lvQtd").value)||1)); await imprimirLivre(d,n); });
 
